@@ -113,6 +113,23 @@ const API = (() => {
     }
     return out;
   }
+  /* Backup source: Wikipedia articles near the point, typed by their short description */
+  async function wikiNearby(lat, lon) {
+    const out = []; let cont = '';
+    for (let page = 0; page < 3; page++) {
+      const d = await getJSON('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggscoord=' + lat + '%7C' + lon +
+        '&ggsradius=10000&ggslimit=100&prop=coordinates%7Cdescription%7Cinfo&colimit=100' + cont, {}, 15000);
+      Object.values((d.query && d.query.pages) || {}).forEach(pg => {
+        const ds = (pg.description || '').toLowerCase(), co = (pg.coordinates || [])[0]; if (!co || !ds) return;
+        const rule = WD_RULES.find(([r]) => r.test(ds)); if (!rule || WD_NEVER.test(ds)) return;
+        if (WD_SKIP.test(ds) && !['museum', 'worship', 'history', 'family'].includes(rule[1])) return;
+        out.push({ id: 'w' + pg.pageid, n: pg.title, la: +co.lat.toFixed(5), lo: +co.lon.toFixed(5), c: rule[1], w: '', f: Math.max(1, Math.round((pg.length || 0) / 4000)), en: pg.title, ty: ds.slice(0, 60), t: {} });
+      });
+      if (!d.continue || !d.continue.ggsoffset) break;
+      cont = '&ggsoffset=' + d.continue.ggsoffset + '&continue=' + encodeURIComponent(d.continue.continue || '');
+    }
+    return out;
+  }
   async function osmExtras(lat, lon) {
     const f = `(around:4000,${lat},${lon})`, h = `(around:6000,${lat},${lon})`;
     const q = `[out:json][timeout:20];
@@ -143,9 +160,17 @@ const API = (() => {
     const key = `wd2:${lat.toFixed(3)},${lon.toFixed(3)},${Rkm}`;
     let list = cget(key);
     if (!list) {
-      try { list = await sights(lat, lon, Rkm, min); }
-      catch (e) { throw new Error('the Wikidata place service did not answer (' + e.message + '). Please try again in a minute.'); }
-      if (list.length) cset(key, list, 7 * DAY);
+      let err;
+      for (let i = 0; i < 2 && !list; i++) {
+        try { list = await sights(lat, lon, Rkm, min); }
+        catch (e) { err = e; if (i === 0) await new Promise(r => setTimeout(r, 4000)); }
+      }
+      if (!list) {
+        try { list = await wikiNearby(lat, lon); }
+        catch (e) { throw new Error('the place services did not answer (' + (err && err.message) + '). Please try again in a minute.'); }
+        if (list.length < 3) throw new Error('the place services are busy (' + (err && err.message) + '). Please try again in a minute.');
+        cset(key, list, DAY);
+      } else if (list.length) cset(key, list, 7 * DAY);
     }
     let extras = cget('osm5:' + key), osm = true;
     if (!extras) { try { extras = await osmExtras(lat, lon); cset('osm5:' + key, extras, 7 * DAY); } catch (e) { extras = []; osm = false; } }

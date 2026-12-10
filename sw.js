@@ -1,5 +1,5 @@
-﻿// WanderWise AI service worker: app files work offline; live data always comes from the network.
-const CACHE = 'wanderwise-v1';
+// WanderWise AI service worker: app files work offline; live data always comes from the network.
+const CACHE = 'wanderwise-v2';
 const FILES = ['./', 'index.html', 'styles.css', 'data.js', 'planner.js', 'api.js', 'chat.js', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
