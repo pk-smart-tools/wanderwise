@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WanderWise AI · Your trip, planned</title>
+<meta name="description" content="WanderWise AI plans personalised trips: day by day itineraries, budgets, stays, transport, maps, packing lists and a travel companion you can chat with.">
+<meta name="theme-color" content="#1f3d2f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <a class="logo" href="#home" aria-label="WanderWise AI home"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#1f3d2f"/><path d="M20 7l4.5 13L20 33l-4.5-13z" fill="#efe6d8"/><path d="M20 7l4.5 13h-9z" fill="#9fb8cf"/><circle cx="20" cy="20" r="2.4" fill="#1f3d2f"/></svg><span>WanderWise <em>AI</em></span></a>
+  <button id="menu-btn" class="menu-btn" aria-label="Menu" aria-controls="menu">Menu</button>
+  <nav id="menu">
+    <a href="#home" data-v="home">Home</a><a href="#explore" data-v="explore">Explore Destinations</a><a href="#trips" data-v="trips">My Trips</a><a href="#about" data-v="about">About</a>
+    <button id="signin" class="btn sm ghost">Sign In</button><a href="#plan" class="btn sm" data-v="plan">Plan My Trip</a>
+  </nav>
+</header>
+
+<main id="main">
+<!-- HOME -->
+<section class="view" id="v-home">
+  <div class="hero">
+    <div class="hero-txt">
+      <h1>Your Next Adventure, Planned by AI.</h1>
+      <p class="lead">Tell us where you want to go. We'll take care of the planning.</p>
+      <form id="hero-form" class="hero-form"><label class="sr" for="hero-q">Where to?</label><input id="hero-q" placeholder="Where to? Try Istanbul, Tokyo or Hunza" autocomplete="off"><button class="btn big">Plan My Trip</button></form>
+      <p class="muted small">Leave it empty and we will suggest three places for your budget and dates.</p>
+    </div>
+    <div class="hero-pics" aria-hidden="true"><div class="ph a" data-wimg="Lake Lucerne" data-w="900"></div><div class="ph b" data-wimg="Hagia Sophia" data-w="700"></div><div class="ph c" data-wimg="Hunza Valley" data-w="700"></div></div>
+  </div>
+  <section class="band"><div class="sec-h"><h2>Popular destinations</h2><a href="#explore">See all destinations</a></div><div class="grid" id="popular"></div></section>
+  <section class="band alt"><h2>How it works</h2><ol class="steps3">
+    <li><b>Tell us your trip</b><p>Destination, dates, budget, travellers and what you love. Not sure where? We will suggest three places.</p></li>
+    <li><b>Your agent researches</b><p>WanderWise pulls real places from OpenStreetMap, weather from Open-Meteo, holidays and exchange rates, then builds a plan grouped by area.</p></li>
+    <li><b>Refine in plain words</b><p>Chat to make it cheaper, slower, rain proof or more adventurous. Save it, tick off packing and download a PDF.</p></li></ol></section>
+  <section class="band"><h2>Everything a travel agent would do</h2><div class="feats">
+    <article><h3>Intelligent itineraries</h3><p>Morning, afternoon and evening plans with visit times, travel time between stops, meals nearby and daily costs.</p></article>
+    <article><h3>Budget planning</h3><p>Flights, stay, food, transport, tickets, shopping and a safety reserve, in your currency, with cheaper options if you go over.</p></article>
+    <article><h3>Stays that fit</h3><p>Real hotels, guest houses and hostels close to your plan, matched to your level, with a link to check live prices.</p></article>
+    <article><h3>Made for you</h3><p>Dietary needs, accessibility, kids, travel style and must see places shape every day of the plan.</p></article></div></section>
+  <section class="band alt"><div class="sec-h"><h2>Traveller notes</h2></div><div id="reviews" class="reviews"></div>
+    <details class="rev-add"><summary>Share how your trip went</summary><form id="rev-form" class="row">
+      <label>Your name<input id="r-name" required maxlength="40"></label><label>Trip<input id="r-trip" required maxlength="40" placeholder="Baku, May"></label>
+      <label>Rating<select id="r-stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+      <label class="wide">Your note<textarea id="r-text" required maxlength="400" rows="3"></textarea></label><button class="btn">Post note</button></form></details></section>
+</section>
+
+<!-- EXPLORE -->
+<section class="view" id="v-explore" hidden>
+  <div class="band"><h1>Explore destinations</h1><p class="lead">A hand picked starting list. You can plan any city in the world from the box below.</p>
+    <form id="ex-any" class="filters"><label class="grow">Search or type any city<input id="ex-q" placeholder="For example Paris or Kyoto"></label><label>Interest<select id="ex-int"></select></label><label>Good month<select id="ex-month"></select></label><button class="btn">Plan this place</button></form>
+    <div class="grid" id="ex-grid"></div></div>
+</section>
+
+<!-- PLAN FORM -->
+<section class="view" id="v-plan" hidden>
+  <div class="band narrow"><h1 id="plan-title">Plan your trip</h1><p class="lead">Fill in what you know. Everything except destination, dates, travellers and budget is optional.</p>
+  <form id="plan-form" novalidate>
+    <fieldset><legend>A. Destination</legend>
+      <div id="dest-row"><label for="f-dest">Where would you like to travel?</label><input id="f-dest" placeholder="A city or country. For two stops: Istanbul, Cappadocia" autocomplete="off"><p class="err" id="e-f-dest"></p></div>
+      <label class="check"><input type="checkbox" id="f-flex"> I'm flexible, suggest destinations for me</label>
+      <div class="row"><label>Departure city<input id="f-origin" placeholder="For example Lahore"><span class="err" id="e-f-origin"></span></label>
+      <label>Passport country<input id="f-passport" list="passports" placeholder="For example Pakistan"></label></div>
+      <datalist id="passports"><option>Pakistan</option><option>India</option><option>United Arab Emirates</option><option>United Kingdom</option><option>United States</option><option>Canada</option><option>Saudi Arabia</option><option>Bangladesh</option><option>Malaysia</option><option>Türkiye</option><option>Australia</option><option>Germany</option></datalist>
+    </fieldset>
+    <fieldset><legend>B. Travel dates</legend>
+      <div class="row" id="fixed-dates"><label>Departure date<input type="date" id="f-start"><span class="err" id="e-f-start"></span></label><label>Return date<input type="date" id="f-end"><span class="err" id="e-f-end"></span></label><p class="muted" id="date-note"></p></div>
+      <label class="check"><input type="checkbox" id="f-flexdates"> My dates are flexible</label>
+      <div class="row" id="flex-dates" hidden><label>Month<input type="month" id="f-month"><span class="err" id="e-f-month"></span></label><label>Trip length (days)<input type="number" id="f-len" min="1" max="21"><span class="err" id="e-f-len"></span></label></div>
+    </fieldset>
+    <fieldset><legend>C. Travellers</legend><div class="row">
+      <label>Adults<input type="number" id="f-adults" min="1" max="12"><span class="err" id="e-f-adults"></span></label>
+      <label>Children<input type="number" id="f-children" min="0" max="10"><span class="err" id="e-f-children"></span></label>
+      <label>Rooms<input type="number" id="f-rooms" min="1" max="12"><span class="err" id="e-f-rooms"></span></label></div></fieldset>
+    <fieldset><legend>D. Budget</legend><div class="row">
+      <label>Total trip budget<input type="number" id="f-budget" min="1" placeholder="For example 2500"><span class="err" id="e-f-budget"></span></label>
+      <label>Currency<select id="f-currency"></select></label></div>
+      <div class="pills"><label class="pill"><input type="radio" name="tier" value="budget"><span>Budget</span></label><label class="pill"><input type="radio" name="tier" value="mid"><span>Mid range</span></label><label class="pill"><input type="radio" name="tier" value="luxury"><span>Luxury</span></label></div></fieldset>
+    <fieldset><legend>E. Travel preferences</legend><p class="muted">Pick as many as you like.</p><div class="pills" id="ints"></div></fieldset>
+    <fieldset><legend>F. Travel style</legend><div class="pills" id="styles"></div></fieldset>
+    <fieldset><legend>G. Additional preferences</legend><div class="row">
+      <label>Accommodation<select id="f-accom"><option value="any">No preference</option><option value="hotel">Hotel</option><option value="guesthouse">Guest house</option><option value="hostel">Hostel</option><option value="apartment">Apartment</option></select></label>
+      <label>Getting around<select id="f-transport"><option value="public">Public transport</option><option value="taxi">Taxis and ride apps</option><option value="car">Rental car</option><option value="walk">Walking where possible</option></select></label></div>
+      <div class="row"><label>Dietary requirements<input id="f-diet" list="diets" placeholder="For example halal"></label><label>Accessibility needs<input id="f-access" placeholder="For example wheelchair user"></label></div>
+      <datalist id="diets"><option>Halal</option><option>Vegetarian</option><option>Vegan</option><option>Gluten free</option></datalist>
+      <label>Places you must visit<textarea id="f-must" rows="2" placeholder="Separate with commas, for example Blue Mosque, Galata Tower"></textarea></label></fieldset>
+    <div class="submit"><button class="btn big">Generate My Travel Plan</button><p class="muted small">Takes 10 to 40 seconds while live data loads.</p></div>
+  </form></div>
+</section>
+
+<!-- LOADING -->
+<section class="view" id="v-loading" hidden>
+  <div class="band narrow"><h1>Your travel agent is working</h1><p class="lead">Following the same steps a good agent would.</p><ol id="steps" class="work"></ol>
+  <div id="gen-err" class="alert" hidden><p id="gen-err-msg"></p><button class="btn sm" id="gen-retry">Try again</button> <button class="btn sm ghost" id="gen-back">Change details</button></div></div>
+</section>
+
+<!-- SUGGESTIONS -->
+<section class="view" id="v-suggest" hidden>
+  <div class="band"><h1>Three places that suit you</h1><p class="lead">Ranked by your interests, travel month and budget. Pick one to build the full plan.</p><div class="grid" id="sug-grid"></div>
+  <p><a href="#plan">Back to my preferences</a></p></div>
+</section>
+
+<!-- TRIP -->
+<section class="view" id="v-trip" hidden>
+  <div class="trip-head"><div class="ph" id="t-hero"></div><div class="th-txt"><h1 id="t-title"></h1><p id="t-meta"></p>
+    <div class="th-act"><button class="btn sm light" id="t-edit">Edit preferences</button><button class="btn sm light" id="t-pdf">Download PDF</button><span id="saved" class="saved"></span></div></div></div>
+  <div class="band trip-band"><div class="tabs" id="t-tabs" role="tablist"></div><div id="t-body"></div></div>
+  <button id="chat-toggle" class="chat-fab" aria-controls="chat" aria-expanded="false">Ask your travel companion</button>
+  <aside id="chat" class="chat" aria-label="Travel companion"><header><div><b>Travel companion</b><small id="chat-mode"></small></div><button id="chat-close" aria-label="Close chat">×</button></header>
+    <div id="chat-log" class="chat-log" aria-live="polite"></div>
+    <div id="chat-sug" class="chat-sug"><button>Can you make this trip cheaper?</button><button>Suggest more adventurous activities</button><button>Replace a museum with a shopping experience</button><button>Find restaurants near my hotel</button><button>What should I pack?</button><button>What are the local cultural etiquettes?</button><button>It is raining, adjust my itinerary</button></div>
+    <form id="chat-form"><label class="sr" for="chat-in">Message</label><input id="chat-in" placeholder="Ask or tell me what to change" autocomplete="off"><button class="btn sm">Send</button></form></aside>
+</section>
+
+<!-- MY TRIPS -->
+<section class="view" id="v-trips" hidden>
+  <div class="band"><div class="sec-h"><div><h1>My Trips</h1><p class="lead" id="hello"></p></div><a class="btn" href="#plan">Plan a new trip</a></div>
+  <h2>Upcoming</h2><div class="grid" id="trips-up"></div><h2>Previous</h2><div class="grid" id="trips-past"></div></div>
+</section>
+
+<!-- ABOUT -->
+<section class="view" id="v-about" hidden>
+  <div class="band narrow"><h1>About WanderWise AI</h1>
+  <p class="lead">WanderWise works like a personal travel agent: it collects your preferences, researches the destination with live open data, builds a plan grouped by area, prices it, checks it against your budget and lets you change it by chatting.</p>
+  <h2>Where the information comes from</h2>
+  <table class="stack"><thead><tr><th>What</th><th>Source</th><th>Label</th></tr></thead><tbody>
+    <tr><td>Attractions, hotels, restaurants, stations</td><td>OpenStreetMap (Overpass API)</td><td>Live</td></tr>
+    <tr><td>Fame of places and photos</td><td>Wikidata and Wikipedia</td><td>Live</td></tr>
+    <tr><td>Weather forecast and past weather</td><td>Open-Meteo</td><td>Live</td></tr>
+    <tr><td>Exchange rates</td><td>ExchangeRate API (open.er-api.com)</td><td>Live</td></tr>
+    <tr><td>Public holidays</td><td>Nager.Date</td><td>Live</td></tr>
+    <tr><td>Currency and languages</td><td>REST Countries</td><td>Live</td></tr>
+    <tr><td>Prices for flights, stays, food, tickets</td><td>WanderWise cost model by destination and level</td><td>Estimate</td></tr>
+    <tr><td>Emergency numbers, etiquette, plug types</td><td>WanderWise reference list</td><td>Reference</td></tr>
+  </tbody></table>
+  <h2>The AI part</h2>
+  <p>The planner and travel companion work out of the box. To let a large language model choose places, write destination notes and answer any question in the chat, add your own free Google Gemini key or an OpenAI key in <a href="#" data-ai>AI settings</a>. The AI can only pick from real places found on the map, so it cannot invent hotels or attractions. Your key is stored only in your browser and sent only to that AI provider.</p>
+  <h2>Privacy</h2><p>There is no server and no tracking. Trips, your profile and notes are saved in this browser. Clearing browser data removes them.</p>
+  <h2>Honest limits</h2><ul class="cons"><li>Prices are planning estimates. Use the booking links to see live prices.</li><li>Visa rules are not checked live. Always confirm with official sources.</li><li>Open map data can miss places or opening hours. Check before you go.</li></ul>
+  <p><button class="btn" id="install" hidden>Install WanderWise as an app</button></p></div>
+</section>
+</main>
+
+<footer class="foot"><div class="band"><div class="fgrid">
+  <div><a class="logo" href="#home"><span>WanderWise <em>AI</em></span></a><p>Your personal travel agent, available any time.</p></div>
+  <div><h3>Explore</h3><a href="#explore">Destinations</a><a href="#plan">Plan a trip</a><a href="#trips">My Trips</a><a href="#" data-ai>AI settings</a></div>
+  <div><h3>Contact</h3><a href="https://github.com/pk-smart-tools/wanderwise/issues" target="_blank" rel="noopener">Send feedback on GitHub</a><a href="#about">How it works</a></div>
+  <div><h3>Share</h3><a id="sh-wa" target="_blank" rel="noopener" href="https://wa.me/?text=WanderWise%20AI%20plans%20your%20trip%3A%20https%3A%2F%2Fpk-smart-tools.github.io%2Fwanderwise%2F">WhatsApp</a><a target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fpk-smart-tools.github.io%2Fwanderwise%2F">Facebook</a><a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fpk-smart-tools.github.io%2Fwanderwise%2F">LinkedIn</a><a target="_blank" rel="noopener" href="https://x.com/intent/post?url=https%3A%2F%2Fpk-smart-tools.github.io%2Fwanderwise%2F">X</a></div>
+</div><p class="muted small">Part of PK Smart Tools. Map data © OpenStreetMap contributors. Photos from Wikipedia and Wikimedia Commons.</p></div></footer>
+
+<dialog id="dlg-confirm"><form method="dialog"><h3></h3><p></p><div class="dact"><button value="cancel" class="btn ghost">Cancel</button><button value="ok" class="btn ok danger">Confirm</button></div></form></dialog>
+<dialog id="dlg-pick"><div class="dhead"><h3 id="pk-title"></h3><button class="x" onclick="this.closest('dialog').close()" aria-label="Close">×</button></div>
+  <div class="row"><label>Search<input id="pk-q" placeholder="Name"></label><label>Type<select id="pk-cat"></select></label><label id="pk-slotrow">Time<select id="pk-slot"><option value="morning">Morning</option><option value="afternoon" selected>Afternoon</option><option value="evening">Evening</option></select></label></div>
+  <ul id="pk-list" class="picklist"></ul></dialog>
+<dialog id="dlg-signin"><form id="signin-form"><h3>Sign in</h3><p class="muted">Your profile fills in the planner for you. It is stored on this device only; there is no password and nothing is sent anywhere.</p>
+  <label>Your name<input id="p-name" maxlength="40" autocomplete="name"></label><label>Home city<input id="p-home" maxlength="60"></label><label>Passport country<input id="p-pass" list="passports" maxlength="60"></label>
+  <div class="dact"><button type="button" id="p-out" class="btn ghost danger" hidden>Sign out</button><button value="cancel" class="btn ghost">Cancel</button><button value="ok" class="btn">Save</button></div></form></dialog>
+<dialog id="dlg-ai"><form id="ai-form"><h3>AI settings</h3><p class="muted">Optional. Add a key to let an AI model choose places and chat freely. A free Google Gemini key comes from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. The key stays in this browser only; do not save it on a shared computer.</p>
+  <label>Provider<select id="ai-prov"><option value="gemini">Google Gemini (free tier)</option><option value="openai">OpenAI</option></select></label>
+  <label>Model (optional)<input id="ai-model" placeholder="gemini-2.5-flash"></label><label>API key<input id="ai-key" type="password" autocomplete="off"></label><p id="ai-msg" class="muted"></p>
+  <div class="dact"><button value="remove" class="btn ghost danger">Remove key</button><button value="cancel" class="btn ghost">Close</button><button value="save" class="btn">Save and test</button></div></form></dialog>
+<div id="toast" class="toast" role="status"></div>
+<div id="print"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="data.js"></script><script src="planner.js"></script><script src="api.js"></script><script src="chat.js"></script><script src="app.js"></script>
+</body>
+</html>
