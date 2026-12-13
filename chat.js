@@ -46,7 +46,11 @@ const Companion = (() => {
       const out = trip.stops.map(s => { const h = P.poi(s, s.hotel); if (!h) return ''; return s.food.map(f => ({ f, d: U.km(h.la, h.lo, f.la, f.lo) })).sort((a, b) => a.d - b.d).slice(0, 5)
         .map(o => '• ' + o.f.n + (o.f.t.cuisine ? ' (' + o.f.t.cuisine.replace(/;/g, ', ') + ')' : '') + ', ' + (o.d * 1000 < 950 ? Math.round(o.d * 1000) + ' m' : o.d.toFixed(1) + ' km')).join('\n'); }).filter(Boolean).join('\n');
       const busy = trip.stops.some(s => s.osm === false) ? '\nRestaurant data was limited when this plan was made. In Google Maps, search "' + (/halal/i.test(p.diet) ? 'halal ' : '') + 'restaurants near ' + trip.stops.map(s => (P.poi(s, s.hotel) || {}).n).filter(Boolean)[0] + '" for more.' : '';
-      return { reply: out ? 'Places to eat near your hotel (from open map data):\n' + out + busy + (p.diet ? '\nCheck menus for your dietary needs (' + p.diet + ').' : '') : 'Pick a hotel first in the Stay and transport tab.' };
+      if (out) return { reply: 'Places to eat near your hotel (from open map data):\n' + out + busy + (p.diet ? '\nCheck menus for your dietary needs (' + p.diet + ').' : '') };
+      const want = (/halal/.test(m) ? 'halal ' : /vegan/.test(m) ? 'vegan ' : /vegetarian/.test(m) ? 'vegetarian ' : /halal/i.test(p.diet || '') ? 'halal ' : '') + 'restaurants';
+      const hasStays = trip.stops.some(s => (s.hotels || []).length);
+      return { reply: (hasStays ? 'Pick a hotel first in the Stay and transport tab, then ask again.' : 'No hotel is in your plan yet because the open map data had no stays for this area.') +
+        '\nFor now, search Google Maps for "' + want + ' in ' + trip.stops.map(s => s.dest.name).join(' or ') + '" and check recent reviews.' };
     }
     if (/(cheap|cheaper|save money|lower (the )?cost|less expensive|too expensive|reduce (the )?(cost|budget))/.test(m)) {
       const before = P.budget(trip).total; const notes = [];
@@ -54,6 +58,7 @@ const Companion = (() => {
       const b = P.budget(trip); const lim = app.budgetUsd(trip);
       if (lim && b.total > lim && p.tier !== 'budget') notes.push(P.applyCheaper(trip, 'tier'));
       const after = P.budget(trip).total;
+      if (after >= before - 1) return { reply: 'Your plan already uses the cheapest options I can find here (about ' + app.money(after) + ' in total). To save more, shorten the trip, switch to the Budget level in Edit preferences, or remove paid sights. The Budget tab shows where the money goes.', changed: false };
       return { reply: notes.filter(Boolean).join(' ') + ' Estimated total went from ' + app.money(before) + ' to ' + app.money(after) + '. See the Budget tab for more options.', changed: true };
     }
     if (/(relax|slower|less (busy|packed|rushed)|tired|chill|calmer)/.test(m)) { p.style = 'relaxed'; P.plan(trip, { seed: trip.seed }); return { reply: 'I made the plan more relaxed: fewer stops per day, later starts and longer meals.', changed: true }; }
@@ -96,7 +101,9 @@ const Companion = (() => {
     if (/(currency|exchange|rate|convert|cash)/.test(m)) return { reply: app.fxLine(trip) };
     if (/(budget|total|how much|cost)/.test(m)) { const b = P.budget(trip); return { reply: 'Estimated total: ' + app.money(b.total) + ' (' + app.money(b.perDay) + ' per day, ' + app.money(b.perPerson) + ' per traveller). These are planning estimates, not live prices.' }; }
     if (/hotel|stay|accommodation/.test(m)) return { reply: trip.stops.map(s => { const h = P.poi(s, s.hotel); return s.dest.name + ': ' + (h ? h.n + ', about ' + app.money(P.hotelNight(h, p.tier, s.dest.idx)) + ' a night (estimate)' : 'no hotel found in open data'); }).join('\n') + '\nCompare others in the Stay and transport tab.' };
-    return { reply: 'I can change your plan in plain words. Try:\n• Make this trip cheaper\n• Make it more relaxed\n• Replace ' + (trip.days[1] && trip.days[1].items[0] ? nameOf(trip, 1, 0) : 'a museum') + ' with a shopping experience\n• Find restaurants near my hotel\n• What should I pack?\n• It is raining on day 2\n• Move a place to day 3' };
+    const question = /\?\s*$|^(is|are|can|do|does|should|what|how|where|when|which|why)\b/.test(m);
+    return { reply: (question ? 'I do not have reliable information to answer that, so I will not guess. Check the official tourism website or a recent travel guide for ' + trip.stops.map(s => s.dest.name).join(' and ') + '. Add a Gemini or OpenAI key under AI settings for open questions.\n\n' : 'Sorry, I did not understand that. ') +
+      'I can change your plan in plain words. Try:\n• Make this trip cheaper\n• Make it more relaxed\n• Replace ' + (trip.days[1] && trip.days[1].items[0] ? nameOf(trip, 1, 0) : 'a museum') + ' with a shopping experience\n• Find restaurants near my hotel\n• What should I pack?\n• It is raining on day 2\n• Move a place to day 3' };
   }
 
   async function ai(trip, msg, app) {

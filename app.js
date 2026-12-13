@@ -171,7 +171,7 @@ const App = (() => {
       step('research', 'done', 'Wikipedia summary and country facts for ' + dests.map(d => d.name).join(', '));
       step('places', 'on', 'OpenStreetMap can take up to 30 seconds');
       for (const s of stops) {
-        let all; try { const r = await API.places(s.dest.lat, s.dest.lon, s.dest.R); all = r.list; s.osm = r.osm; } catch (e) { return fail('places', 'Place search for ' + s.dest.name + ': ' + e.message); }
+        let all; try { const r = await API.places(s.dest.lat, s.dest.lon, s.dest.R, s.dest.min); all = r.list; s.osm = r.osm; } catch (e) { return fail('places', 'Place search for ' + s.dest.name + ': ' + e.message); }
         s.pool = all.filter(x => !['food', 'nightlife', 'hotel', 'station'].includes(x.c)); s.food = all.filter(x => x.c === 'food'); s.night = all.filter(x => x.c === 'nightlife');
         s.hotels = all.filter(x => x.c === 'hotel'); s.stations = all.filter(x => x.c === 'station');
         if (s.pool.length < 3) return fail('places', 'Open data has very few sights around ' + s.dest.name + '. Try a nearby bigger town.');
@@ -426,8 +426,14 @@ const App = (() => {
     }).join('');
     const legs = P.flightLegs(t);
     const fl = legs.map(l => { const hrs = l.km / 780 + 0.75 + (l.km > 5500 ? 3 : 0); const ground = l.km < 700;
-      const rows = [['Flight', U.dur(hrs * 60) + (l.km > 5500 ? ' (likely 1 stop)' : ''), money(P.legPrice(l.km, p.tier) * (p.adults + p.children * 0.75)), l.km > 300 ? 'Fastest' : 'Rarely worth it this close']];
-      if (ground) { rows.push(['Train', U.dur((l.km / 110 + 0.5) * 60), money(l.km * 0.12 * (p.adults + p.children * 0.5)), 'City centre to city centre where a line exists']); rows.push(['Bus', U.dur((l.km / 65 + 0.3) * 60), money(l.km * 0.05 * (p.adults + p.children * 0.5)), 'Cheapest, slower']); rows.push(['Rental car', U.dur((l.km / 80) * 60), money(l.km * 0.18 + 45), 'Flexible stops, parking costs extra']); }
+      const rows = [['Flight', U.dur(hrs * 60) + (l.km > 5500 ? ' (likely 1 stop)' : '') + (l.air ? ' plus the road transfer' : ''), money(P.legPrice(l.km, p.tier) * (p.adults + p.children * 0.75)), l.air ? 'Fly to ' + l.air : l.km > 300 ? 'Fastest' : 'Rarely worth it this close']];
+      /* roads are longer than a straight line, and much slower in the mountains */
+      const road = l.km * (l.mtn ? 1.65 : 1.3), bus = road / (l.mtn ? 40 : 60) + 0.3, car = road / (l.mtn ? 45 : 75);
+      if (ground || (l.mtn && l.km < 1200)) {
+        if (!l.noTrain) rows.push(['Train', U.dur((road / 90 + 0.5) * 60), money(road * 0.09 * (p.adults + p.children * 0.5)), 'Only if a direct line exists. Check Rome2Rio before you plan on it']);
+        rows.push(['Bus', U.dur(bus * 60), money(road * 0.05 * (p.adults + p.children * 0.5)), l.mtn ? 'Long mountain road; landslides and snow can close it' : 'Cheapest, slower']);
+        rows.push(['Rental car', U.dur(car * 60), money(road * 0.18 + 45), l.mtn ? 'Needs an experienced mountain driver; plan an overnight stop' : 'Flexible stops, parking costs extra']);
+      }
       return '<h3>' + E(l.from) + ' to ' + E(l.to) + ' <small>' + Math.round(l.km) + ' km</small></h3><table class="stack"><thead><tr><th>Option</th><th>Time</th><th class="num">Cost, all travellers</th><th>Notes</th></tr></thead><tbody>' +
         rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td class="num">' + r[2] + '</td><td>' + r[3] + '</td></tr>').join('') + '</tbody></table>' +
         '<p><a target="_blank" rel="noopener" href="https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights from ' + l.from + ' to ' + l.to + ' on ' + t.start) + '">Search Google Flights</a> · <a target="_blank" rel="noopener" href="https://www.skyscanner.net/transport/flights-to/?query=' + encodeURIComponent(l.to) + '">Skyscanner</a> · <a target="_blank" rel="noopener" href="https://www.rome2rio.com/map/' + encodeURIComponent(l.from) + '/' + encodeURIComponent(l.to) + '">Rome2Rio</a></p>'; }).join('');

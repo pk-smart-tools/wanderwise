@@ -244,9 +244,9 @@ const Planner = (() => {
   /* Budget in USD; the UI converts to the traveller's currency */
   function flightLegs(trip) {
     if (!trip.origin) return [];
-    const pts = [trip.origin, ...trip.stops.map(s => ({ lat: s.dest.lat, lon: s.dest.lon, name: s.dest.name })), trip.origin];
+    const pts = [trip.origin, ...trip.stops.map(s => ({ lat: s.dest.lat, lon: s.dest.lon, name: s.dest.name, mtn: s.dest.mtn, noTrain: s.dest.noTrain, air: s.dest.air })), trip.origin];
     const out = [];
-    for (let i = 0; i < pts.length - 1; i++) { const k = U.km(pts[i].lat, pts[i].lon, pts[i + 1].lat, pts[i + 1].lon); if (k > 40) out.push({ from: pts[i].name, to: pts[i + 1].name, km: k }); }
+    for (let i = 0; i < pts.length - 1; i++) { const k = U.km(pts[i].lat, pts[i].lon, pts[i + 1].lat, pts[i + 1].lon); if (k > 40) out.push({ from: pts[i].name, to: pts[i + 1].name, km: k, mtn: !!(pts[i].mtn || pts[i + 1].mtn), noTrain: !!(pts[i].noTrain || pts[i + 1].noTrain), air: pts[i + 1].air || pts[i].air || '' }); }
     return out;
   }
   function legPrice(km, tier) { const base = km < 450 ? 0.09 * km : 30 + 0.055 * km; return base * (tier === 'luxury' ? 3.2 : tier === 'budget' ? 0.85 : 1); }
@@ -368,7 +368,9 @@ const Planner = (() => {
     if (lo != null && lo <= 2) { add('Weather', 'Gloves, beanie and scarf'); add('Weather', 'Waterproof boots'); }
     if (wet) { add('Weather', 'Compact umbrella'); add('Weather', 'Light rain jacket'); }
     if (hi == null) add('Weather', 'Check the forecast a week before and add layers or rain gear');
-    if (ints.includes('beach')) { add('Activities', 'Swimwear'); add('Activities', 'Flip flops and a beach towel'); }
+    /* beach things only when it is warm enough to swim (or the weather is unknown) */
+    if (ints.includes('beach') && (hi == null || hi >= 22)) { add('Activities', 'Swimwear'); add('Activities', 'Flip flops and a beach towel'); }
+    else if (ints.includes('beach') && hi >= 15) add('Activities', 'Swimwear for a heated pool (too cool for the sea)');
     if (ints.includes('adventure') || ints.includes('nature')) { add('Activities', 'Hiking shoes with grip'); add('Activities', 'Small daypack'); }
     if (ints.includes('nightlife') || p.tier === 'luxury') add('Activities', 'One smart evening outfit');
     if (ints.includes('photography')) { add('Electronics', 'Camera, spare battery and memory cards'); add('Electronics', 'Lens cloth'); }

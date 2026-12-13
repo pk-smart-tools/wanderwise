@@ -25,7 +25,7 @@ const API = (() => {
     const q = text.trim(); if (!q) throw new Error('empty place');
     const low = q.toLowerCase();
     const cur = DESTS.find(d => d.name.toLowerCase() === low || d.id === low.replace(/\s+/g, '') || (d.base && d.base.toLowerCase() === low));
-    if (cur) return { name: cur.name, country: cur.country, cc: cur.cc, lat: cur.lat, lon: cur.lon, wiki: cur.wiki, img: cur.img, cid: cur.id, idx: cur.idx, R: cur.base ? 15000 : 7000, base: cur.base };
+    if (cur) return { name: cur.name, country: cur.country, cc: cur.cc, lat: cur.lat, lon: cur.lon, wiki: cur.wiki, img: cur.img, cid: cur.id, idx: cur.idx, R: cur.r || (cur.base ? 15000 : 7000), min: cur.min, base: cur.base, mtn: cur.mtn, noTrain: cur.noTrain, air: cur.air };
     const [name, ctry] = q.split(',').map(s => s.trim());
     const d = await cached('geo:' + low, 30 * DAY, () => getJSON('https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=' + encodeURIComponent(name)));
     let res = (d && d.results) || [];
@@ -56,7 +56,8 @@ const API = (() => {
   }
 
   /* Places from OpenStreetMap, one Overpass request with five result groups */
-  const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  /* openstreetmap.fr answered reliably in tests (Dec 2026); the others are tried if it fails */
+  const MIRRORS = ['https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   function classify(t) {
     const tour = t.tourism, am = t.amenity;
     if (tour === 'museum' || tour === 'gallery') return 'museum';
@@ -82,8 +83,10 @@ const API = (() => {
      Restaurants, bars, hotels and stations: OpenStreetMap via Overpass, which is optional because its servers are often busy. */
   const WD_RULES = [
     [/zoo|aquarium|amusement|theme park|water park|planetarium/, 'family'], [/museum|gallery/, 'museum'],
+    [/stadium|arena/, 'attraction'],
     [/mosque|church|cathedral|basilica|temple|shrine|synagogue|chapel|monastery|pagoda|stupa/, 'worship'], [/beach/, 'beach'],
-    [/mountain|peak|glacier|volcano|canyon|gorge/, 'adventure'], [/observation|skyscraper|lookout|viewpoint/, 'viewpoint'],
+    /* high peaks are seen from a viewpoint, not climbed in an afternoon */
+    [/mountain|peak|glacier|volcano|massif|summit/, 'viewpoint'], [/canyon|gorge/, 'adventure'], [/observation|lookout|viewpoint/, 'viewpoint'],
     [/palace|castle|fort|tower|ruin|archaeolog|monument|mausoleum|tomb|gate|city wall|defensive wall|cistern|aqueduct|hippodrome|historic building|historic site|heritage|memorial|obelisk|citadel|landmark|caravanserai|madrasa/, 'history'],
     [/park|garden|forest|lake|waterfall|island|nature reserve|valley|lagoon|reef/, 'nature'], [/bazaar|market|souk/, 'market'],
     [/shopping|mall|department store/, 'shopping'], [/theatre|theater|opera|concert hall|cultural cent|arts cent/, 'culture'],
@@ -91,20 +94,34 @@ const API = (() => {
     [/square|bridge|quarter|neighborhood|neighbourhood|street|avenue|boulevard|promenade|pier|fountain|statue|sculpture|lighthouse|stadium|waterfront/, 'attraction']];
   const WD_SKIP = /district of|municipality|province|region of|regency|megacity|big city|university|school|college|hospital|company|organization|council|siege|battle|attack|empire|treaty|contest|rapid transit|railway line|train service|club|bombing|election|ministry|embassy|consulate|headquarters/;
   const WD_NEVER = /empire|historical country|historical period|sovereign state|country|siege|battle|attack|bombing|pogrom|council|treaty|contest|edition|organization|language|dynasty|\bwar\b|event|protest|riot|massacre|disaster|earthquake|fire\b/;
+  /* things that are not sights even when listed as heritage: airports, offices, exchanges, plain towers */
+  const WD_BLOCK = /airport|stock exchange|\bbank\b|corporate|headquarters|school building|vocational school|residential|apartment building|condominium|hospital|courthouse|government building|power station|data cent|television station|broadcaster/;
+  /* towers and office blocks count only when famous (40+ Wikipedias, for example Burj Khalifa or the Empire State Building) */
+  const WD_TOWER = /skyscraper|high-rise|tower block|twin towers|office|business|commercial building/;
+  const blocked = (types, cat, fame) => {
+    if (cat === 'station' || /observation|museum|tourist attraction/.test(types)) return false;
+    return WD_BLOCK.test(types) || (WD_TOWER.test(types) && !(fame >= 40));
+  };
   async function sights(lat, lon, Rkm, min) {
-    const q = `SELECT ?item ?name ?loc ?sl (GROUP_CONCAT(DISTINCT ?tl; separator="|") AS ?types) (SAMPLE(?img) AS ?pic) WHERE {
+    const q = `SELECT ?item ?name ?loc ?sl (GROUP_CONCAT(DISTINCT ?tl; separator="|") AS ?types) (SAMPLE(?img) AS ?pic) (SAMPLE(?gone) AS ?g) WHERE {
  SERVICE wikibase:around { ?item wdt:P625 ?loc. bd:serviceParam wikibase:center "Point(${lon} ${lat})"^^geo:wktLiteral. bd:serviceParam wikibase:radius "${Rkm}". }
- ?item wikibase:sitelinks ?sl. FILTER(?sl >= ${min})
- ?item rdfs:label ?name. FILTER(LANG(?name)="en")
+ ?item wikibase:sitelinks ?sl. FILTER(?sl >= ${min}) ?item rdfs:label ?name. FILTER(LANG(?name)="en")
  OPTIONAL { ?item wdt:P31 ?type. ?type rdfs:label ?tl. FILTER(LANG(?tl)="en") }
  OPTIONAL { ?item wdt:P18 ?img }
+ OPTIONAL { ?item wdt:P576 ?gone }
 } GROUP BY ?item ?name ?loc ?sl`;
     const d = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), {}, 40000);
     const out = [];
     for (const b of d.results.bindings) {
       const types = (b.types ? b.types.value : '').toLowerCase(), n = b.name.value;
-      const rule = WD_RULES.find(([r]) => r.test(types)); if (!rule || n.length > 70) continue;
-      if (WD_NEVER.test(types)) continue;
+      let rule = WD_RULES.find(([r]) => r.test(types)); if (!rule || n.length > 70) continue;
+      /* b.g: marked demolished or closed. Very famous places keep their entry, because a "demolished" date
+         can belong to an earlier building on the site (Hagia Sophia has dates from 404 and 532). */
+      if (b.g && +b.sl.value < 60) continue;
+      if (WD_NEVER.test(types) || blocked(types, rule[1], +b.sl.value)) continue;
+      /* hotel towers are stays, other famous towers are viewpoints (not "historic sites") */
+      if (/\bhotel\b/.test(types) && !/museum|palace|castle|historic/.test(types)) rule = [null, 'hotel'];
+      else if (WD_TOWER.test(types) && !/museum|worship|family/.test(rule[1])) rule = [null, 'viewpoint'];
       if (WD_SKIP.test(types) && !['museum', 'worship', 'history', 'family'].includes(rule[1])) continue;
       const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(b.loc.value); if (!m) continue;
       const id = b.item.value.split('/').pop();
@@ -114,14 +131,14 @@ const API = (() => {
     return out;
   }
   /* Backup source: Wikipedia articles near the point, typed by their short description */
-  async function wikiNearby(lat, lon) {
+  async function wikiNearby(lat, lon, radius = 10000) {
     const out = []; let cont = '';
     for (let page = 0; page < 3; page++) {
       const d = await getJSON('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggscoord=' + lat + '%7C' + lon +
-        '&ggsradius=10000&ggslimit=100&prop=coordinates%7Cdescription%7Cinfo&colimit=100' + cont, {}, 15000);
+        '&ggsradius=' + radius + '&ggslimit=100&prop=coordinates%7Cdescription%7Cinfo&colimit=100' + cont, {}, 15000);
       Object.values((d.query && d.query.pages) || {}).forEach(pg => {
         const ds = (pg.description || '').toLowerCase(), co = (pg.coordinates || [])[0]; if (!co || !ds) return;
-        const rule = WD_RULES.find(([r]) => r.test(ds)); if (!rule || WD_NEVER.test(ds)) return;
+        const rule = WD_RULES.find(([r]) => r.test(ds)); if (!rule || WD_NEVER.test(ds) || blocked(ds, rule[1], 0)) return;
         if (WD_SKIP.test(ds) && !['museum', 'worship', 'history', 'family'].includes(rule[1])) return;
         out.push({ id: 'w' + pg.pageid, n: pg.title, la: +co.lat.toFixed(5), lo: +co.lon.toFixed(5), c: rule[1], w: '', f: Math.max(1, Math.round((pg.length || 0) / 4000)), en: pg.title, ty: ds.slice(0, 60), t: {} });
       });
@@ -140,7 +157,7 @@ const API = (() => {
     let lastErr;
     for (const m of MIRRORS) {
       try {
-        const d = await getJSON(m, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 18000);
+        const d = await getJSON(m, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, m.includes('openstreetmap.fr') ? 35000 : 15000);
         const out = [], seen = new Set();
         for (const e of d.elements || []) {
           const t = e.tags || {}; const c = classify(t); if (!c) continue;
@@ -155,29 +172,35 @@ const API = (() => {
     }
     throw lastErr || new Error('unavailable');
   }
-  async function places(lat, lon, R) {
-    const Rkm = Math.round(R / 1000), min = R > 9000 ? 2 : 6;
-    const key = `wd2:${lat.toFixed(3)},${lon.toFixed(3)},${Rkm}`;
-    let list = cget(key);
-    if (!list) {
-      let err;
-      for (let i = 0; i < 2 && !list; i++) {
-        try { list = await sights(lat, lon, Rkm, min); }
-        catch (e) { err = e; if (i === 0) await new Promise(r => setTimeout(r, 4000)); }
-      }
-      if (!list) {
-        try { list = await wikiNearby(lat, lon); }
-        catch (e) { throw new Error('the place services did not answer (' + (err && err.message) + '). Please try again in a minute.'); }
-        if (list.length < 3) throw new Error('the place services are busy (' + (err && err.message) + '). Please try again in a minute.');
-        cset(key, list, DAY);
-      } else if (list.length) cset(key, list, 7 * DAY);
-    }
+  async function places(lat, lon, R, minFame) {
+    const Rkm = Math.round(R / 1000), min = minFame || (R > 9000 ? 2 : 6);
+    const key = `wd3:${lat.toFixed(3)},${lon.toFixed(3)},${Rkm}`;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    /* all three sources start at once, so a slow one does not add to the wait */
+    let list = cget(key), err;
+    const wdP = list ? null : (async () => {
+      try { return await sights(lat, lon, Rkm, min); }
+      catch (e) { err = e; if (/timed out/.test(e.message)) return null; await sleep(3000); try { return await sights(lat, lon, Rkm, min); } catch (e2) { err = e2; return null; } }
+    })();
+    const wikiP = list ? null : wikiNearby(lat, lon, Math.min(10000, Math.max(R, 5000))).catch(() => null);
     let extras = cget('osm5:' + key), osm = true;
-    if (!extras) { try { extras = await osmExtras(lat, lon); cset('osm5:' + key, extras, 7 * DAY); } catch (e) { extras = []; osm = false; } }
+    const osmP = extras ? null : osmExtras(lat, lon).catch(() => null);
+    if (!list) {
+      list = await wdP;
+      const fromWd = !!list;
+      /* too few sights (small towns, valleys) or no answer: add Wikipedia's nearby articles */
+      if (!list || list.length < 12) {
+        const more = await wikiP;
+        if (!list && !more) throw new Error('the place services did not answer (' + (err && err.message) + '). Please try again in a minute.');
+        if (more) { const have = new Set((list || []).map(x => x.n.toLowerCase())); list = (list || []).concat(more.filter(x => !have.has(x.n.toLowerCase()))); }
+        if (list.length < 3) throw new Error('the place services are busy or found very little here' + (err ? ' (' + err.message + ')' : '') + '. Please try again in a minute, or try a nearby town.');
+      }
+      cset(key, list, fromWd ? 7 * DAY : DAY);
+    }
+    if (!extras) { extras = await osmP; if (extras) cset('osm5:' + key, extras, 7 * DAY); else { extras = []; osm = false; } }
     const names = new Set(list.map(x => x.c + '|' + x.n.toLowerCase()));
     return { list: list.concat(extras.filter(x => !names.has(x.c + '|' + x.n.toLowerCase()))), osm };
   }
-
   /* Wikidata: number of Wikipedia language editions (a fair fame signal) and the English article title */
   async function fame(qids) {
     const out = {}; const need = [];
@@ -206,9 +229,25 @@ const API = (() => {
     });
   }
 
+  /* Country facts. restcountries.com blocks browser requests (CORS, Dec 2026), so Wikidata comes first,
+     with currency from the built in table; restcountries is only tried for currencies the table lacks. */
   async function country(cc) {
     const fb = CURRENCY_BY_CC[cc];
-    try { return await countryLive(cc); } catch (e) { return fb ? { name: '', currencies: [{ code: fb[0], name: fb[1], symbol: '' }], languages: [], capital: '' } : null; }
+    let wd = null;
+    try { wd = await countryWD(cc); } catch (e) { try { await new Promise(r => setTimeout(r, 1500)); wd = await countryWD(cc); } catch (_) {} }
+    if (fb) return { name: (wd && wd.name) || '', currencies: [{ code: fb[0], name: fb[1], symbol: '' }], languages: (wd && wd.languages) || [], capital: (wd && wd.capital) || '' };
+    try { const live = await countryLive(cc); if (wd) { live.capital = live.capital || wd.capital; if (!live.languages.length) live.languages = wd.languages; } return live; }
+    catch (e) { return wd ? { name: wd.name, currencies: [], languages: wd.languages, capital: wd.capital } : null; }
+  }
+  async function countryWD(cc) {
+    if (!/^[A-Z]{2}$/.test(cc || '')) return null;
+    return cached('cwd:' + cc, 30 * DAY, async () => {
+      const q = `SELECT ?cL ?capL (GROUP_CONCAT(DISTINCT ?lL; separator="|") AS ?langs) WHERE { ?c wdt:P297 "${cc}"; rdfs:label ?cL. FILTER(LANG(?cL)="en")
+ OPTIONAL { ?c wdt:P36 ?cap. ?cap rdfs:label ?capL. FILTER(LANG(?capL)="en") } OPTIONAL { ?c wdt:P37 ?l. ?l rdfs:label ?lL. FILTER(LANG(?lL)="en") } } GROUP BY ?cL ?capL LIMIT 1`;
+      const d = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), {}, 12000);
+      const b = d.results.bindings[0]; if (!b) return null;
+      return { name: b.cL.value, capital: b.capL ? b.capL.value : '', languages: b.langs && b.langs.value ? b.langs.value.split('|').map(s => s.replace(/ language$/, '')).slice(0, 4) : [] };
+    });
   }
   async function countryLive(cc) {
     return cached('rc:' + cc, 30 * DAY, async () => {
